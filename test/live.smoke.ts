@@ -25,7 +25,7 @@ test('region, cinemas, movie search, showtimes', async () => {
   const cinemas = await call('list_cinemas', { region: 'Storkøbenhavn' });
   assert.ok(cinemas.length > 5);
 
-  const shows = await call('get_showtimes', { region: 'Storkøbenhavn' });
+  const { shows } = await call('get_showtimes', { region: 'Storkøbenhavn', limit: 500 });
   assert.ok(Array.isArray(shows));
   console.log(`today in Storkøbenhavn: ${shows.length} shows, ${cinemas.length} cinemas`);
   if (shows.length === 0) return;
@@ -42,7 +42,7 @@ test('region, cinemas, movie search, showtimes', async () => {
 
   const cinemaId = cinemas.find((c: { name: string }) => c.name === cinema)?.cinemaId;
   if (cinemaId !== undefined) {
-    const atCinema = await call('get_showtimes', { region: 'Storkøbenhavn', cinemaId });
+    const { shows: atCinema } = await call('get_showtimes', { region: 'Storkøbenhavn', cinemaId });
     assert.ok(atCinema.length > 0);
     assert.ok(atCinema.every((s: { cinema: string }) => s.cinema === cinema), 'cinemaId filters to one cinema');
   }

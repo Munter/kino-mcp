@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>kino-mcp sign-in</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>kino-mcp</h1>
+    <p id="who" class="muted">Loading…</p>
+
+    <section id="actions" hidden>
+      <button id="signin" type="button">Sign in with your passkey</button>
+      <button id="register" type="button" class="secondary">Create a new profile</button>
+      <p class="muted small">
+        No email or password. A new profile is a random ID protected by a passkey, which your
+        password manager or device keeps. Only your cinema preferences are stored.
+        <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a>
+      </p>
+    </section>
+
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script src="/static/simplewebauthn-browser.js"></script>
+  <script src="/static/login.js"></script>
+</body>
+</html>
