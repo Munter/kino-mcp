@@ -87,6 +87,12 @@ npm run check   # typecheck + tests (no network)
 npm run smoke   # live test against the real kino.dk API
 ```
 
+Trying changes against the live API:
+
+- Claude Code over stdio runs `src/` directly, so there is nothing to build. Register it with an absolute path to a Node that matches `.nvmrc`, because Claude Code starts servers with whatever `node` is first on its PATH. After an edit, reconnect the server with `/mcp` (or start a new session) to pick up the change.
+- `npm run dev:http` restarts the HTTP server on every file change. The server keeps no MCP session state between requests, and logins live in SQLite, so a connected client keeps working through restarts without reconnecting.
+- `npm run inspect` opens the MCP Inspector against the stdio server, using a separate database in `data/`, for calling tools by hand.
+
 The tests include the full OAuth flow over HTTP using the SDK's own OAuth client, with a software passkey authenticator (`test/helpers/soft-authenticator.ts`) producing real WebAuthn signatures.
 
 ## Layout

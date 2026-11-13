@@ -8,7 +8,9 @@
     "typecheck": "tsc",
     "smoke": "node --test test/live.smoke.ts",
     "check": "npm run typecheck && npm test",
-    "start:http": "node src/http.ts"
+    "start:http": "node src/http.ts",
+    "dev:http": "node --watch src/http.ts",
+    "inspect": "KINO_DB_PATH=data/inspector.db npx -y @modelcontextprotocol/inspector@2.13.0 node src/stdio.ts"
   },
   "license": "UNLICENSED",
   "type": "module",
