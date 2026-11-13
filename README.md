@@ -13,13 +13,20 @@ It talks to the GraphQL API that the kino.dk frontend uses. That API is undocume
 | `search_movies` | Find movies by title, returns `movieId` |
 | `get_movie` | Synopsis, length, genres, age rating, languages |
 | `get_show_dates` | Dates a movie is screening in a region |
-| `get_showtimes` | Screenings on a date, ranked by the profile, with ticket links |
-| `get_preferences` / `set_preferences` | Read or replace the profile: default region, favourite and excluded cinemas, preferred tags |
+| `get_showtimes` | Screenings on a date, grouped by movie (default) or one row per show, ranked by the profile |
+| `get_ticket_link` | The booking page for one screening on the cinema's own site |
+| `get_preferences` / `update_preferences` | Read or change the profile: default region, favourite and excluded cinemas, preferred tags |
 | `get_my_data` | Export everything stored about the account |
 | `delete_my_data` | Delete the account and all its data (`confirm: true`) |
 | `privacy_notice` | What is stored, why, and for how long |
 
 Dates are Danish local dates (`YYYY-MM-DD`); `get_showtimes` defaults to today in Copenhagen. With a profile, `get_showtimes` hides excluded cinemas and sorts favourite cinemas first (in profile order), then shows matching preferred tags, then by time. `sort: "time"`, `onlyFavourites` and `includeExcluded` override that per call.
+
+`update_preferences` changes only the fields it is given (add, move or remove single cinemas; `null` clears a field), so one edit cannot wipe the rest of the profile.
+
+Danish cinemas programme a week at a time, Thursday to Wednesday, and publish the next week only a few days ahead. `get_showtimes` marks dates after the current film week `possiblyIncomplete`, so a short list is not presented as the full programme.
+
+Tickets are bought on the cinema's own site (ebillet, Nordisk Film, Integra, Vue, Atlas and others). This service hands over the link to the exact screening and stops there: it holds no payment details or ticketing accounts.
 
 ## Modes
 

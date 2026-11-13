@@ -25,12 +25,15 @@ test('region, cinemas, movie search, showtimes', async () => {
   const cinemas = await call('list_cinemas', { region: 'Storkøbenhavn' });
   assert.ok(cinemas.length > 5);
 
-  const { shows } = await call('get_showtimes', { region: 'Storkøbenhavn', limit: 500 });
+  const { shows } = await call('get_showtimes', { region: 'Storkøbenhavn', groupBy: 'show', limit: 500 });
   assert.ok(Array.isArray(shows));
   console.log(`today in Storkøbenhavn: ${shows.length} shows, ${cinemas.length} cinemas`);
   if (shows.length === 0) return;
 
-  const { movieId, cinema } = shows[0];
+  const { movieId, cinema, showId, cinemaId: showCinemaId } = shows[0];
+  const ticket = await call('get_ticket_link', { showId, cinemaId: showCinemaId });
+  assert.match(ticket.tickets, /^https:\/\//);
+  assert.equal(ticket.showId, showId);
   const movie = await call('get_movie', { movieId });
   assert.equal(movie.movieId, movieId);
 
@@ -42,7 +45,7 @@ test('region, cinemas, movie search, showtimes', async () => {
 
   const cinemaId = cinemas.find((c: { name: string }) => c.name === cinema)?.cinemaId;
   if (cinemaId !== undefined) {
-    const { shows: atCinema } = await call('get_showtimes', { region: 'Storkøbenhavn', cinemaId });
+    const { shows: atCinema } = await call('get_showtimes', { region: 'Storkøbenhavn', cinemaId, groupBy: 'show' });
     assert.ok(atCinema.length > 0);
     assert.ok(atCinema.every((s: { cinema: string }) => s.cinema === cinema), 'cinemaId filters to one cinema');
   }

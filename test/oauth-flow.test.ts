@@ -144,12 +144,12 @@ test('passkey sign-up, profile use, sign-in from a second app, deletion', async 
   const { tools } = await a.listTools();
   assert.ok(tools.some((t) => t.name === 'delete_my_data'));
 
-  await callJson(a, 'set_preferences', {
+  await callJson(a, 'update_preferences', {
     region: 'Storkøbenhavn',
-    favouriteCinemas: [{ cinemaId: 3, name: 'Grand Teatret' }],
-    excludedCinemas: [{ cinemaId: 6, name: 'Empire Bio' }],
+    addFavouriteCinemas: [{ cinemaId: 9, name: 'Grand Teatret' }],
+    excludeCinemas: [{ cinemaId: 6, name: 'Empire Bio' }],
   });
-  const shows = await callJson(a, 'get_showtimes', { date: '2026-11-14' });
+  const shows = await callJson(a, 'get_showtimes', { date: '2026-11-14', groupBy: 'show' });
   assert.equal(shows.region, 'Storkøbenhavn');
   assert.deepEqual(shows.shows.map((s: { cinema: string }) => s.cinema), ['Grand Teatret']);
 

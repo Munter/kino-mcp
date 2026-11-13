@@ -66,7 +66,7 @@ export function privacySections({ operatorContact }: PrivacyOptions = {}): Secti
       heading: 'Your controls',
       bullets: [
         'See everything stored about you: ask your assistant to run get_my_data.',
-        'Change or clear your preferences: set_preferences.',
+        'Change or clear your preferences: update_preferences.',
         'Delete your account and all its data immediately: delete_my_data. This cannot be undone.',
         'Remove the passkey from your password manager afterwards if you like; it is useless once the account is gone.',
       ],

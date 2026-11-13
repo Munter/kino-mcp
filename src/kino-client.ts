@@ -58,6 +58,9 @@ export interface ShowsFilter {
 
 export class KinoApiError extends Error {}
 
+const SHOW_FIELDS =
+  'id movieMainVersionId movieTitle showStart theaterId theaterName firmName screenName showType ticketSaleUrl versionTags { tag }';
+
 const MOVIE_FIELDS = 'mainVersionId title titleOriginal lengthInMinutes premiere rating genres';
 
 export class KinoClient {
@@ -141,12 +144,22 @@ export class KinoClient {
     return (data.showQuery.getShowDates ?? []).map((d) => d.date.slice(0, 10));
   }
 
+  /** One show. The API finds it only together with its cinema: firmId is the show's theaterId. */
+  async getShow(showId: number, firmId: number): Promise<Show | null> {
+    const data = await this.query<{ showQuery: { getShow: Show | null } }>(
+      `query ($showId: Int, $firmId: Int) {
+        showQuery { getShow(showId: $showId, firmId: $firmId) { ${SHOW_FIELDS} } }
+      }`,
+      { showId, firmId },
+    );
+    return data.showQuery.getShow;
+  }
+
   async getShows(filter: ShowsFilter): Promise<Show[]> {
     const data = await this.query<{ showQuery: { getShows: Show[] | null } }>(
       `query ($locations: [String], $movieId: String, $date: String, $firmId: Int) {
         showQuery { getShows(locations: $locations, movieId: $movieId, date: $date, firmId: $firmId, removePastShows: true) {
-          id movieMainVersionId movieTitle showStart theaterId theaterName firmName screenName showType ticketSaleUrl
-          versionTags { tag }
+          ${SHOW_FIELDS}
         } }
       }`,
       { ...filter },

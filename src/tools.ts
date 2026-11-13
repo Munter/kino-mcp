@@ -2,26 +2,22 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { KinoApiError, type KinoClient, type Show } from './kino-client.ts';
+import { KinoApiError, type KinoClient } from './kino-client.ts';
+import { possiblyIncomplete, todayInDenmark, weekday } from './dates.ts';
 import {
-  favouriteRank,
-  isExcluded,
-  matchedTags,
+  applyPreferencesUpdate,
+  isEmpty,
   type Preferences,
-  preferencesSchema,
-  preferencesShape,
+  preferencesUpdateShape,
   rankShows,
 } from './preferences.ts';
+import { formatShows } from './showtimes.ts';
 import { type PrivacyOptions, privacyText } from './privacy.ts';
 import type { Store } from './store.ts';
 
-const TIME_ZONE = 'Europe/Copenhagen';
-const DEFAULT_SHOW_LIMIT = 60;
+export { todayInDenmark } from './dates.ts';
 
-/** Today's date as YYYY-MM-DD in Danish time, which is what the API's dates mean. */
-export function todayInDenmark(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
-}
+const DEFAULT_LIMIT = 40;
 
 /** Where profile data lives and how a request maps to a user. */
 export interface Profiles {
@@ -82,24 +78,6 @@ function guarded<A>(fn: (args: A, extra: Extra) => Promise<CallToolResult> | Cal
     } catch (err) {
       return failure(err);
     }
-  };
-}
-
-export function compactShow(show: Show, prefs: Preferences | null) {
-  const matches = prefs ? matchedTags(show, prefs) : [];
-  return {
-    showId: show.id,
-    start: show.showStart,
-    movie: show.movieTitle,
-    movieId: show.movieMainVersionId,
-    cinema: show.theaterName,
-    favourite: prefs && favouriteRank(show, prefs) !== undefined ? true : undefined,
-    excluded: prefs && isExcluded(show, prefs) ? true : undefined,
-    screen: show.screenName || undefined,
-    type: show.showType || undefined,
-    tags: show.versionTags?.map((t) => t.tag).filter(Boolean) ?? [],
-    preferredTags: matches.length ? matches : undefined,
-    tickets: show.ticketSaleUrl || undefined,
   };
 }
 
@@ -191,21 +169,23 @@ export function registerTools(server: McpServer, kino: KinoClient, profiles?: Pr
     'list_cinemas',
     {
       title: 'List cinemas',
-      description: 'Cinemas in a region, with the cinemaId used by get_showtimes and set_preferences.',
+      description: 'Cinemas in a region, with the cinemaId used by get_showtimes and update_preferences.',
       inputSchema: { region: regionArg.optional() },
       annotations: readOnly,
     },
     guarded(async ({ region }, extra) => {
       const prefs = prefsFor(extra);
       const cinemas = await kino.getCinemas([resolveRegion(region, prefs)]);
-      const mark = (name: string, list: { name: string }[] | undefined) =>
-        list?.some((c) => c.name.localeCompare(name, 'da', { sensitivity: 'base' }) === 0) || undefined;
+      const mark = (cinemaId: number, name: string, list: { cinemaId: number; name: string }[] | undefined) =>
+        list?.some(
+          (c) => c.cinemaId === cinemaId || c.name.localeCompare(name, 'da', { sensitivity: 'base' }) === 0,
+        ) || undefined;
       return json(
         cinemas.map((c) => ({
           cinemaId: c.firmId,
           name: c.name,
-          favourite: mark(c.name, prefs?.favouriteCinemas),
-          excluded: mark(c.name, prefs?.excludedCinemas),
+          favourite: mark(c.firmId, c.name, prefs?.favouriteCinemas),
+          excluded: mark(c.firmId, c.name, prefs?.excludedCinemas),
         })),
       );
     }),
@@ -233,40 +213,97 @@ export function registerTools(server: McpServer, kino: KinoClient, profiles?: Pr
       title: 'Showtimes',
       description:
         'Upcoming screenings on one date in a region, optionally for one movie and/or one cinema. ' +
-        'With a saved profile, excluded cinemas are hidden and results are ranked: favourite cinemas ' +
-        'first, then shows matching preferred tags, then by time. Start times are Danish local time.',
+        'groupBy "movie" (default) answers "what can I see" compactly: each movie with its cinemas and ' +
+        'times. groupBy "show" gives one row per screening. With a saved profile, excluded cinemas are ' +
+        'hidden and results are ranked: favourite cinemas first, then preferred tags, then time. ' +
+        'Times are Danish local time. If the response has possiblyIncomplete, the programme for that ' +
+        'date is probably not fully published yet: tell the user rather than presenting the list as ' +
+        'complete. Ticket links are left out unless includeTicketLinks is set; use get_ticket_link for one show.',
       inputSchema: {
         region: regionArg.optional(),
         date: isoDate.optional(),
         movieId: z.string().min(1).optional().describe('movieId from search_movies'),
         cinemaId: z.number().int().optional().describe('cinemaId from list_cinemas'),
+        groupBy: z.enum(['movie', 'show']).default('movie'),
         sort: z
           .enum(['relevance', 'time'])
           .default('relevance')
           .describe('relevance uses the saved profile; time is chronological. Same thing without a profile.'),
         onlyFavourites: z.boolean().default(false).describe('Only shows at favourite cinemas'),
         includeExcluded: z.boolean().default(false).describe('Also show excluded cinemas'),
-        limit: z.number().int().min(1).max(500).default(DEFAULT_SHOW_LIMIT),
+        includeTicketLinks: z.boolean().default(false).describe('Add each show\'s ticket URL (long)'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .default(DEFAULT_LIMIT)
+          .describe('Maximum movies (groupBy movie) or shows (groupBy show)'),
       },
       annotations: readOnly,
     },
     guarded(async (args, extra) => {
       const prefs = prefsFor(extra);
       const region = resolveRegion(args.region, prefs);
-      const date = args.date ?? todayInDenmark();
+      const today = todayInDenmark();
+      const date = args.date ?? today;
+      if (args.onlyFavourites && !prefs?.favouriteCinemas?.length) {
+        throw new UserError('No favourite cinemas saved. Add some with update_preferences first.');
+      }
       const shows = await kino.getShows({ locations: [region], date, movieId: args.movieId, firmId: args.cinemaId });
       const ranked = rankShows(shows, prefs, {
         sort: args.sort,
         onlyFavourites: args.onlyFavourites,
         includeExcluded: args.includeExcluded,
       });
+      const incomplete = possiblyIncomplete(date, today);
       return json({
         region,
         date,
+        weekday: weekday(date),
+        possiblyIncomplete: incomplete || undefined,
+        note: incomplete
+          ? 'Danish cinemas publish showtimes a week at a time (Thursday to Wednesday). This date is ' +
+            'past the current week, so the programme is probably not complete yet.'
+          : undefined,
         profileApplied: prefs !== null,
         totalShows: shows.length,
         afterFilters: ranked.length,
-        shows: ranked.slice(0, args.limit).map((s) => compactShow(s, prefs)),
+        ...formatShows(ranked, prefs, {
+          groupBy: args.groupBy,
+          includeTicketLinks: args.includeTicketLinks,
+          limit: args.limit,
+        }),
+      });
+    }),
+  );
+
+  server.registerTool(
+    'get_ticket_link',
+    {
+      title: 'Ticket link',
+      description:
+        'The ticket purchase page for one screening, on the cinema\'s own booking site. The user ' +
+        'picks seats and pays there; this service cannot buy tickets.',
+      inputSchema: {
+        showId: z.number().int().describe('showId from get_showtimes'),
+        cinemaId: z.number().int().describe('cinemaId of that show, from get_showtimes'),
+      },
+      annotations: readOnly,
+    },
+    guarded(async ({ showId, cinemaId }) => {
+      const show = await kino.getShow(showId, cinemaId);
+      if (!show) {
+        throw new UserError('Show not found. It may have started, been cancelled, or the cinemaId may not match.');
+      }
+      if (!show.ticketSaleUrl) throw new UserError('This show has no online ticket sale.');
+      return json({
+        showId: show.id,
+        movie: show.movieTitle,
+        cinema: show.theaterName,
+        start: show.showStart,
+        weekday: weekday(show.showStart.slice(0, 10)),
+        tickets: show.ticketSaleUrl,
       });
     }),
   );
@@ -291,26 +328,26 @@ export function registerTools(server: McpServer, kino: KinoClient, profiles?: Pr
   );
 
   server.registerTool(
-    'set_preferences',
+    'update_preferences',
     {
-      title: 'Save preferences',
+      title: 'Update preferences',
       description:
-        'Replace the saved cinema profile. Send the complete profile: omitted fields are cleared, so ' +
-        'call get_preferences first when changing one part. Use find_region and list_cinemas for exact ' +
-        'region names and cinema ids. Saving an empty object clears the profile. ' +
-        'Only save what the user asked to have remembered.',
-      inputSchema: preferencesShape,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+        'Change the saved cinema profile. Only the fields given change; everything else is kept. ' +
+        'Use addFavouriteCinemas / removeFavouriteCinemas for single cinemas, favouriteCinemas to ' +
+        'reorder the whole list. Use find_region and list_cinemas for exact region names and cinema ' +
+        'ids. Only save what the user asked to have remembered. Returns the full saved profile.',
+      inputSchema: preferencesUpdateShape,
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     guarded((args, extra) => {
       const userId = requireUser(extra);
-      const prefs = preferencesSchema.parse(args);
-      if (Object.values(prefs).every((v) => v === undefined || (Array.isArray(v) && v.length === 0))) {
+      const updated = applyPreferencesUpdate(store.getPreferences(userId), args);
+      if (isEmpty(updated)) {
         store.clearPreferences(userId);
-        return text('Preferences cleared.');
+        return json({ saved: {} });
       }
-      store.setPreferences(userId, prefs);
-      return json({ saved: prefs });
+      store.setPreferences(userId, updated);
+      return json({ saved: updated });
     }),
   );
 

@@ -22,13 +22,27 @@ export function fakeKino(respond: (req: Captured) => unknown, captured: Captured
   return impl as typeof fetch;
 }
 
-export function show(id: number, start: string, cinema: string, tags: string[] = ['2D']): Show {
+/** Real kino.dk cinemaIds, so fixtures match the way live data does. */
+export const CINEMA_IDS: Record<string, number> = {
+  'Gloria Biograf': 7,
+  'Grand Teatret': 9,
+  'Dagmar Teatret': 17,
+  'Empire Bio': 6,
+};
+
+export function show(
+  id: number,
+  start: string,
+  cinema: string,
+  tags: string[] = ['2D'],
+  movie: { title: string; id: string } = { title: 'Rose (2026)', id: '100011294' },
+): Show {
   return {
     id,
-    movieMainVersionId: '100011294',
-    movieTitle: 'Rose (2026)',
+    movieMainVersionId: movie.id,
+    movieTitle: movie.title,
     showStart: start,
-    theaterId: id,
+    theaterId: CINEMA_IDS[cinema] ?? 1000 + id,
     theaterName: cinema,
     firmName: cinema,
     screenName: 'Sal 1',
