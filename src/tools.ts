@@ -40,7 +40,7 @@ const regionArg = z
   .describe('Region name exactly as returned by find_region, e.g. "Storkøbenhavn". Defaults to the saved region.');
 
 function json(value: unknown): CallToolResult {
-  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
+  return { content: [{ type: 'text', text: JSON.stringify(value) }] };
 }
 
 function text(value: string): CallToolResult {
