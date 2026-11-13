@@ -1,0 +1,29 @@
+{
+  "name": "kino-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Danish cinema listings from kino.dk",
+  "scripts": {
+    "test": "node --test 'test/*.test.ts'",
+    "start": "node src/stdio.ts",
+    "typecheck": "tsc",
+    "smoke": "node --test test/live.smoke.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "kino-mcp": "src/stdio.ts"
+  }
+}
